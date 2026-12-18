@@ -1911,7 +1911,27 @@ function confirmarDecision(id){
   const resumen=Object.fromEntries(res.map(r=>[r.idea.id,{total:r.total,avg:Object.fromEntries(Q.map(q=>[q.k,r1(r.cells[q.k].avg)]))}]));
   ideasDe(id).forEach(i=>{ if(vas.includes(i.id)) i.estado='va'; else { i.estado='guardada'; i.porqueGuardada=(d['g_'+i.id]||'').trim(); i.guardadaEn=new Date().toISOString(); } });
   c.decision={va:vas[0],vas,acompana:null,porqueVa:(d.porqueVa||'').trim(),fecha:new Date().toISOString(),resumen};
-  c.estado='cerrada'; delete DEC[c.id]; save(); render(); confeti(); toast(vas.length>1?`Van ${vas.length} ideas`:'Decisión guardada');
+  c.estado='cerrada'; delete DEC[c.id]; save(); avisarTrello(c); render(); confeti(); toast(vas.length>1?`Van ${vas.length} ideas`:'Decisión guardada');
+}
+// Manda cada idea elegida a la lista "Brainstormings" del tablero SCL de la marca en Trello (pasa por Make; la dirección va en config.js).
+function trelloTarjeta(c,va){
+  const m=byId(S.marcas,c.marcaId), d=c.decision||{}, r=(d.resumen||{})[va.id];
+  const name=`🏆 Ganadora · ${c.nombre}${c.fecha?` (${fmtDate(c.fecha)})`:''} · ${va.nombre}`.slice(0,500);
+  const desc=[`**Idea ganadora del brainstorming** · ${m?.nombre||''} · ${c.nombre}`,
+    c.fecha?`**Se publica:** ${fmtDate(c.fecha)}`:'', r?`**Puntaje:** ${r.total}`:'', '',
+    va.queSeVe?`**Qué se ve:** ${va.queSeVe}`:'', va.queEs?`**Qué es:** ${va.queEs}`:'', va.queHace?`**Qué hace la gente:** ${va.queHace}`:'', '',
+    d.porqueVa?`**Por qué va:** ${d.porqueVa}`:'', '',
+    `_Cargada sola desde el panel de brainstormings el ${fmtDate(new Date().toISOString())}, al confirmar la decisión._`
+  ].filter((x,i,a)=>x!==''||a[i-1]!=='').join('\n').trim().slice(0,15000);
+  return {marca:m?.nombre||'', name, desc};
+}
+function avisarTrello(c){
+  const url=String(window.IDEAMIA_TRELLO_HOOK||'').trim(); if(!url||!c?.decision) return;
+  const j=t=>JSON.stringify(String(t)).slice(1,-1);
+  (c.decision.vas||[c.decision.va]).map(x=>byId(S.ideas,x)).filter(Boolean).forEach(va=>{ try{
+    const t=trelloTarjeta(c,va);
+    fetch(url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:new URLSearchParams({marca:t.marca,name_json:j(t.name),desc_json:j(t.desc)})}).catch(()=>{});
+  }catch(e){} });
 }
 function copiarResumen(id){
   const c=byId(S.campanas,id), m=byId(S.marcas,c.marcaId), d=c.decision; const vasIds=d.vas||[d.va];
